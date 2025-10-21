@@ -108,3 +108,33 @@ Follow the [Conventional Commits](https://www.conventionalcommits.org/) specific
 ## License
 
 MIT License - feel free to use and modify for your own projects.
+
+## ARIMA Forecasting (optional)
+
+This project can use an ARIMA model for predictions if an ARIMA Node package is installed. The server will attempt to dynamically import an ARIMA package (`arima` or `node-arima`) when you request `method=arima` on the `/predict` endpoint.
+
+To enable ARIMA forecasting, install a compatible package globally in the project:
+
+```bash
+npm install arima
+# or
+npm install node-arima
+```
+
+If no ARIMA package is available the server falls back to a log-linear predictor.
+
+## GitHub: Merge branch into main workflow
+
+A workflow is included to merge a branch into `main` from the GitHub UI. Use it when you want an automated merge after review or when you ask the automation to merge a branch.
+
+How to use:
+
+1. Push your branch to GitHub (for example `feature/price-history-chart`).
+2. In the repository on GitHub go to Actions → Merge branch into main (or open the workflow file) and click "Run workflow".
+3. Enter the branch name as the `source_branch` input and run. The workflow will attempt to merge the specified branch into `main` using the repository's token.
+
+Caveats:
+- If `main` is protected (required status checks, required reviewers), the workflow may be blocked from pushing; you must satisfy the branch protection rules first.
+- The workflow uses the repository's GITHUB_TOKEN and `contents: write` permission to push the merge. If your repository needs elevated permissions or a special bot account, adjust the workflow accordingly.
+- If a merge conflict occurs the job will try to create a merge commit and push; if that fails, you'll need to resolve conflicts locally and push.
+

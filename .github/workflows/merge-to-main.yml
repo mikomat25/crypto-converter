@@ -1,0 +1,56 @@
+name: Merge branch into main
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_branch:
+        description: 'Branch to merge into main'
+        required: true
+        default: 'feature/price-history-chart'
+
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Merge source into main
+        env:
+          SOURCE: ${{ github.event.inputs.source_branch }}
+          TARGET: main
+        run: |
+          set -e
+          git fetch origin $SOURCE:refs/remotes/origin/$SOURCE || true
+          git checkout $TARGET
+          git pull origin $TARGET
+          # try a fast-forward merge where possible
+          if git merge --no-ff --no-edit origin/$SOURCE; then
+            echo "Merged $SOURCE into $TARGET"
+            git push origin $TARGET
+          else
+            echo "Merge failed (conflict or non-fast-forward). Creating a merge commit attempt..."
+            git merge --no-ff --no-edit origin/$SOURCE || true
+            git push origin $TARGET || echo "Push failed; please resolve conflicts manually."
+          fi
+
+      - name: Create GitHub PR comment (optional)
+        if: success()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const source = process.env.SOURCE;
+            const target = process.env.TARGET;
+            github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number || 1,
+              body: `Merged 
+              Branch: ${source} into ${target} via workflow dispatch.`
+            });

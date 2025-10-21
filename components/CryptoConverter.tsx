@@ -2,6 +2,10 @@
 
 import React, { useState, useEffect } from 'react';
 import { convertCurrency, getTopCryptos, getSupportedFiats } from '../lib/api';
+import { getPriceHistory } from '../lib/history';
+import PriceChart from './PriceChart';
+import { predictPrice } from '../lib/predict';
+import { getServerPrediction } from '../lib/predictClient';
 import { Button } from './ui/button';
 import { Select } from './ui/select';
 import { cn } from '../lib/utils';
@@ -28,6 +32,14 @@ export default function CryptoConverter() {
   const [error, setError] = useState<string | null>(null);
   const [cryptoOptions, setCryptoOptions] = useState<CryptoOption[]>([LOADING_STATE]);
   const fiats = getSupportedFiats();
+  const [history, setHistory] = useState<Array<{ timestamp: number; price: number }>>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [showPrediction, setShowPrediction] = useState(false);
+  const [predicted, setPredicted] = useState<Array<{ timestamp: number; price: number; upper?: number; lower?: number }>>([]);
+  const [horizon, setHorizon] = useState<number>(60); // months
+  const [useServerPrediction, setUseServerPrediction] = useState<boolean>(true);
+  const [method, setMethod] = useState<string>('loglinear');
+  const [diagnostics, setDiagnostics] = useState<any>(null);
 
   useEffect(() => {
     const loadCryptos = async () => {
@@ -36,6 +48,52 @@ export default function CryptoConverter() {
     };
     loadCryptos();
   }, []);
+
+  useEffect(() => {
+    const loadHistory = async () => {
+      setHistoryLoading(true);
+      const h = await getPriceHistory(crypto, fiat, 30);
+      setHistory(h);
+      setHistoryLoading(false);
+    };
+    loadHistory();
+  }, [crypto, fiat]);
+
+  useEffect(() => {
+    const loadPred = async () => {
+      if (!showPrediction || history.length <= 3) {
+        setPredicted([]);
+        return;
+      }
+
+      if (useServerPrediction) {
+        try {
+          const res = await getServerPrediction(crypto, fiat, horizon, method);
+          if (res?.success && Array.isArray(res.data)) {
+            setPredicted(res.data);
+            setDiagnostics(res.diagnostics || null);
+          } else if (res?.success && Array.isArray(res.data) === false && res?.data) {
+            // some servers may wrap differently
+            setPredicted(res.data || []);
+            setDiagnostics(res.diagnostics || null);
+          } else {
+            // fallback to client-side if server fails
+            const p = predictPrice(history, horizon);
+            setPredicted(p);
+            setDiagnostics(null);
+          }
+        } catch (err) {
+          const p = predictPrice(history, horizon);
+          setPredicted(p);
+          setDiagnostics(null);
+        }
+      } else {
+        const p = predictPrice(history, horizon);
+        setPredicted(p);
+      }
+    };
+    loadPred();
+  }, [showPrediction, history]);
 
   async function handleConvert() {
     setError(null);
@@ -113,6 +171,53 @@ export default function CryptoConverter() {
           </div>
         </div>
       )}
+
+      <div>
+        <div className="mt-4">
+          <div className="flex items-center justify-between mb-2">
+            <div>
+              <h3 className="text-sm text-muted-foreground">30-day price history</h3>
+              <div className="mt-1 text-xs text-muted-foreground">Historical data (daily) shown; enable prediction to view forecast.</div>
+            </div>
+            <div className="flex items-center gap-4">
+              <div className="flex items-center gap-2">
+                <button className={cn('px-2 py-1 rounded', horizon === 12 ? 'bg-primary text-primary-foreground' : 'bg-card')} onClick={() => setHorizon(12)}>1y</button>
+                <button className={cn('px-2 py-1 rounded', horizon === 36 ? 'bg-primary text-primary-foreground' : 'bg-card')} onClick={() => setHorizon(36)}>3y</button>
+                <button className={cn('px-2 py-1 rounded', horizon === 60 ? 'bg-primary text-primary-foreground' : 'bg-card')} onClick={() => setHorizon(60)}>5y</button>
+              </div>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={showPrediction} onChange={(e) => setShowPrediction(e.target.checked)} />
+                <span>Show prediction</span>
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={useServerPrediction} onChange={(e) => setUseServerPrediction(e.target.checked)} />
+                <span>Server</span>
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                <select value={method} onChange={(e) => setMethod(e.target.value)} className="rounded px-2 py-1 bg-card">
+                  <option value="loglinear">Log-linear</option>
+                  <option value="arima">ARIMA (server)</option>
+                </select>
+              </label>
+            </div>
+          </div>
+          {historyLoading ? (
+            <div className="p-4 bg-card text-card-foreground border-border rounded">Loading chart...</div>
+          ) : (
+            <div className="p-4 bg-card text-card-foreground border-border rounded">
+                <PriceChart data={history} predicted={predicted} fiat={fiat} />
+                {diagnostics && (
+                  <div className="mt-3 text-xs text-muted-foreground">
+                    <div>Model: {diagnostics.method}</div>
+                    <div>Points: {diagnostics.points}</div>
+                    {diagnostics.slope !== undefined && <div>Slope: {diagnostics.slope.toFixed(6)}</div>}
+                    {diagnostics.std !== undefined && <div>Std: {diagnostics.std.toFixed(6)}</div>}
+                  </div>
+                )}
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

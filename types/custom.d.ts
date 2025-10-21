@@ -1,0 +1,16 @@
+// Temporary ambient declarations for optional/test-only modules
+declare module 'arima';
+declare module 'node-arima';
+declare module 'supertest';
+declare module 'nock';
+declare module 'axios';
+
+// Minimal test globals for the test runner in this workspace (Vitest/Jest-like)
+declare const describe: any;
+declare const beforeEach: any;
+declare const it: any;
+declare const test: any;
+declare const expect: any;
+declare const afterEach: any;
+
+export {};
